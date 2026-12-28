@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Location Share — share your location with family</title>
+<meta name="description" content="Create a room, send the link, and see each other live on a map — only with permission. For family safety.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#f6f7f9; color:#17202a; }
+  header { background:#14532d; color:#fff; padding:14px 18px; }
+  header h1 { margin:0; font-size:20px; font-weight:700; }
+  header p { margin:3px 0 0; font-size:13px; opacity:.85; }
+  main { max-width:860px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border:1px solid #e3e7ec; border-radius:14px; padding:18px; margin-bottom:16px; }
+  h2 { margin:0 0 8px; font-size:17px; }
+  .muted { color:#5b6b7a; font-size:14px; line-height:1.5; }
+  label { display:block; font-size:14px; font-weight:600; margin:12px 0 5px; }
+  input[type=text], input[type=tel], input[type=email] { width:100%; padding:11px 12px; border:1px solid #c9d2db; border-radius:10px; font-size:16px; }
+  button { border:0; border-radius:10px; padding:12px 16px; font-size:15px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .primary { background:#15803d; color:#fff; width:100%; margin-top:16px; }
+  .secondary { background:#eef2f5; color:#17202a; }
+  .danger { background:#dc2626; color:#fff; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .row > button { flex:1; }
+  .tabs { display:flex; gap:8px; margin-bottom:6px; }
+  .tabs button { flex:1; background:#eef2f5; }
+  .tabs button.active { background:#14532d; color:#fff; }
+  #map { height:52vh; min-height:320px; border-radius:14px; border:1px solid #e3e7ec; z-index:0; }
+  .code { font-size:26px; font-weight:800; letter-spacing:4px; }
+  .person { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 4px; border-top:1px solid #eef2f5; cursor:pointer; }
+  .person:first-of-type { border-top:0; }
+  .person b { font-size:15px; }
+  .badge { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+  .on { background:#dcfce7; color:#166534; }
+  .off { background:#f1f5f9; color:#64748b; }
+  .stale { background:#fef3c7; color:#92400e; }
+  .consent { display:flex; gap:10px; align-items:flex-start; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:12px; margin-top:14px; font-size:14px; line-height:1.45; }
+  .consent input { width:20px; height:20px; margin-top:1px; flex:none; }
+  #detail { display:none; }
+  #detail a { color:#15803d; font-weight:600; }
+  .error { display:none; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; border-radius:10px; padding:12px; font-size:14px; margin-bottom:14px; }
+  .hidden { display:none !important; }
+  footer { text-align:center; color:#7a8a99; font-size:13px; padding:8px 16px 28px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📍 Live Location Share</h1>
+  <p>See family on a map — only when they choose to share. For safety, tension-free.</p>
+</header>
+<main>
+  <div class="error" id="error"></div>
+
+  <section class="card" id="home">
+    <div class="tabs">
+      <button id="tabCreate" class="active" type="button">Create a room</button>
+      <button id="tabJoin" type="button">Join a room</button>
+    </div>
+    <p class="muted" id="homeText">Create a room and send the link + code to your family. They join and share only if they want to.</p>
+    <div id="joinFields" class="hidden">
+      <label for="roomCode">Room code</label>
+      <input type="text" id="roomCode" placeholder="e.g. K7PX2M" autocomplete="off" style="text-transform:uppercase">
+    </div>
+    <label for="name">Your name</label>
+    <input type="text" id="name" placeholder="e.g. Ayush" autocomplete="name">
+    <label for="contact">Phone number or email</label>
+    <input type="text" id="contact" placeholder="e.g. 98765 43210" autocomplete="tel">
+    <p class="muted">Just to identify you in the room — this is <b>not verified</b> (no OTP).</p>
+    <button class="primary" id="goBtn" type="button">Create room</button>
+  </section>
+
+  <section id="roomView" class="hidden">
+    <div class="card">
+      <div class="row" style="align-items:center">
+        <div style="flex:1">
+          <div class="muted">Room code</div>
+          <div class="code" id="codeText">------</div>
+        </div>
+        <button class="secondary" id="copyBtn" type="button" style="flex:none">Copy invite link</button>
+      </div>
+      <p class="muted">Send the invite link to family. They enter their name, join, and tap Start sharing.</p>
+      <div class="consent">
+        <input type="checkbox" id="consent">
+        <span>I agree to share my live GPS location with people in this room, only while this page is open. I can stop anytime.</span>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="startBtn" type="button" disabled style="margin-top:0">▶ Start sharing my location</button>
+        <button class="danger hidden" id="stopBtn" type="button">■ Stop sharing</button>
+      </div>
+      <p class="muted" id="shareStatus">You are not sharing right now.</p>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>People in this room</h2>
+      <p class="muted">Tap a person to see how far they are from you.</p>
+      <div id="people"></div>
+    </div>
+
+    <div class="card" id="detail"></div>
+
+    <button class="secondary" id="leaveBtn" type="button" style="width:100%">Leave room</button>
+  </section>
+</main>
+<footer>
+  Location is shared only with permission, only while the page is open, and is removed when you stop.<br>
+  No location history is kept. Made by Ayush Kumar.
+</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
